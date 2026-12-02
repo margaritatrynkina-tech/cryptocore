@@ -619,7 +619,7 @@ class TestModeRegistry:
 
     def test_all_modes_registered(self):
         from src.modes import MODES
-        assert set(MODES.keys()) == {"ecb", "cbc", "cfb", "ofb", "ctr"}
+        assert set(MODES.keys()) == {"ecb", "cbc", "cfb", "ofb", "ctr", "gcm"}
 
     def test_get_mode_returns_instance(self):
         for name in ["ecb", "cbc", "cfb", "ofb", "ctr"]:

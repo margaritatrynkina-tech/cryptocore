@@ -15,7 +15,8 @@ class CFBMode(ModeBase):
     needs_padding = False
     needs_iv = True
 
-    def encrypt(self, plaintext: bytes, key: bytes, iv: bytes | None = None) -> bytes:
+    def encrypt(self, plaintext: bytes, key: bytes, iv: bytes | None = None,
+                aad: bytes = b"") -> bytes:
         if len(key) != KEY_SIZE:
             raise ValueError(
                 f"Key must be {KEY_SIZE} bytes (AES-128), got {len(key)}"
@@ -42,7 +43,8 @@ class CFBMode(ModeBase):
 
         return bytes(output)
 
-    def decrypt(self, ciphertext: bytes, key: bytes, iv: bytes | None = None) -> bytes:
+    def decrypt(self, ciphertext: bytes, key: bytes, iv: bytes | None = None,
+                aad: bytes = b"") -> bytes:
         if len(key) != KEY_SIZE:
             raise ValueError(
                 f"Key must be {KEY_SIZE} bytes (AES-128), got {len(key)}"

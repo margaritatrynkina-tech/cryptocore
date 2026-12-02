@@ -35,15 +35,17 @@ def pkcs7_unpad(data: bytes, block_size: int = BLOCK_SIZE) -> bytes:
 
 
 class ModeBase(ABC):
-
     name: str = "base"
     needs_padding: bool = True
     needs_iv: bool = False
+    is_aead: bool = False
 
     @abstractmethod
-    def encrypt(self, plaintext: bytes, key: bytes, iv: bytes | None = None) -> bytes:
+    def encrypt(self, plaintext: bytes, key: bytes, iv: bytes | None = None,
+                aad: bytes = b"") -> bytes:
         """Encrypt plaintext. Returns ciphertext (without IV)."""
 
     @abstractmethod
-    def decrypt(self, ciphertext: bytes, key: bytes, iv: bytes | None = None) -> bytes:
+    def decrypt(self, ciphertext: bytes, key: bytes, iv: bytes | None = None,
+                aad: bytes = b"") -> bytes:
         """Decrypt ciphertext. Returns plaintext (without IV)."""

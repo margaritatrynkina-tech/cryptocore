@@ -33,7 +33,8 @@ class CTRMode(ModeBase):
 
         return bytes(output)
 
-    def encrypt(self, plaintext: bytes, key: bytes, iv: bytes | None = None) -> bytes:
+    def encrypt(self, plaintext: bytes, key: bytes, iv: bytes | None = None,
+                aad: bytes = b"") -> bytes:
         if len(key) != KEY_SIZE:
             raise ValueError(
                 f"Key must be {KEY_SIZE} bytes (AES-128), got {len(key)}"
@@ -43,6 +44,7 @@ class CTRMode(ModeBase):
 
         return self._xor_with_keystream(plaintext, key, iv)
 
-    def decrypt(self, ciphertext: bytes, key: bytes, iv: bytes | None = None) -> bytes:
+    def decrypt(self, ciphertext: bytes, key: bytes, iv: bytes | None = None,
+                aad: bytes = b"") -> bytes:
         # CTR is symmetric: decryption = encryption
         return self.encrypt(ciphertext, key, iv)

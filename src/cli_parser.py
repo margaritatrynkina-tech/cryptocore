@@ -2,7 +2,7 @@ from __future__ import annotations
 from src.hash import get_hasher
 import argparse
 import sys
-
+from src.modes.gcm import AuthenticationError
 from src.csprng import generate_iv, generate_key
 from src.file_io import read_file, write_file, get_default_output_path
 from src.modes import get_mode
@@ -107,7 +107,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--mode",
         required=True,
-        choices=["ecb", "cbc", "cfb", "ofb", "ctr"],
+        choices=["ecb", "cbc", "cfb", "ofb", "ctr", "gcm"],
         help="Режим работы шифра",
     )
 
@@ -149,6 +149,11 @@ def create_parser() -> argparse.ArgumentParser:
         help="Путь к выходному файлу (если не указан — формируется автоматически)",
     )
 
+    parser.add_argument(
+        "--aad",
+        default=None,
+        help="Associated Data для GCM (hex-строка). Необязательно.",
+    )
     return parser
 
 
@@ -160,66 +165,99 @@ def main() -> None:
     parser = create_parser()
     args = parser.parse_args()
 
+    # --- Ключ ---
     if args.encrypt:
-
-        if args.encrypt:
-            if args.key is not None:
-                # CLI-2: use key as provided
-                key_bytes = parse_hex_key(args.key)
-                validate_key_length(key_bytes)
-                warn_if_weak_key(key_bytes)
-            else:
-                # CLI-3: generate a random key and print it
-                key_bytes = generate_key(KEY_SIZE)
-                print(f"Сгенерирован случайный ключ: {key_bytes.hex()}")
-        else:
-            # CLI-4: decryption always requires --key
-            if args.key is None:
-                print(
-                    "Ошибка: для расшифрования необходимо указать --key "
-                    "(ключ нельзя сгенерировать — он должен совпадать "
-                    "с ключом, использованным при шифровании).",
-                    file=sys.stderr,
-                )
-                sys.exit(1)
+        if args.key is not None:
             key_bytes = parse_hex_key(args.key)
             validate_key_length(key_bytes)
-            # No weak-key warning on decryption — user might legitimately
-            # be decrypting with a test key.
+            warn_if_weak_key(key_bytes)
+        else:
+            key_bytes = generate_key(KEY_SIZE)
+            print(f"Сгенерирован случайный ключ: {key_bytes.hex()}")
+    else:
+        if args.key is None:
+            print(
+                "Ошибка: для расшифрования необходимо указать --key "
+                "(ключ нельзя сгенерировать — он должен совпадать "
+                "с ключом, использованным при шифровании).",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        key_bytes = parse_hex_key(args.key)
+        validate_key_length(key_bytes)
 
-        mode = get_mode(args.mode)
+    mode = get_mode(args.mode)   # <-- ВОТ ЗДЕСЬ мы получили mode
 
-        iv_from_cli: bytes | None = None
-        if args.iv is not None:
-            if args.encrypt:
-                print(
-                    "Ошибка: --iv не должен использоваться при шифровании "
-                    "(IV генерируется автоматически).",
-                    file=sys.stderr,
-                )
+    # --- AAD (только для AEAD) ---
+    aad = b""
+    if args.aad is not None:
+        try:
+            aad = bytes.fromhex(args.aad)
+        except ValueError:
+            print("Ошибка: --aad должен быть hex-строкой", file=sys.stderr)
+            sys.exit(1)
+    elif mode.is_aead:
+        aad = b""
+
+    # --- IV / nonce из CLI ---
+    iv_from_cli: bytes | None = None
+    if args.iv is not None:
+        if args.encrypt:
+            print(
+                "Ошибка: --iv не должен использоваться при шифровании "
+                "(IV генерируется автоматически).",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        # Для GCM --iv означает nonce (12 байт), для остальных — IV (16 байт)
+        if mode.is_aead:
+            try:
+                iv_from_cli = bytes.fromhex(args.iv.strip())
+            except ValueError:
+                print("Ошибка: --iv (nonce) должен быть hex-строкой", file=sys.stderr)
                 sys.exit(1)
+            if len(iv_from_cli) != 12:
+                print("Ошибка: для GCM nonce должен быть 12 байт (24 hex-символа)", file=sys.stderr)
+                sys.exit(1)
+        else:
             iv_from_cli = parse_hex_iv(args.iv)
 
-        output_path = args.output_file or get_default_output_path(
-            args.input_file, encrypt=args.encrypt
-        )
+    output_path = args.output_file or get_default_output_path(
+        args.input_file, encrypt=args.encrypt
+    )
 
-        input_data = read_file(args.input_file)
+    input_data = read_file(args.input_file)
 
-        try:
-            if args.encrypt:
-                # Generate random IV if the mode requires it
+    try:
+        if args.encrypt:
+            if mode.is_aead:
+                # GCM: encrypt() сам генерирует nonce и возвращает nonce||ct||tag
+                output_data = mode.encrypt(input_data, key_bytes, None, aad)
+                write_file(output_path, output_data)
+                print(f"Зашифровано: {args.input_file} -> {output_path}")
+                print(f"Режим: {mode.name.upper()} (AEAD)")
+                print(f"Nonce (hex): {output_data[:12].hex()}")
+            else:
                 iv = generate_iv() if mode.needs_iv else None
-                ciphertext = mode.encrypt(input_data, key_bytes, iv)
-
+                ciphertext = mode.encrypt(input_data, key_bytes, iv, aad)
                 output_data = (iv + ciphertext) if iv is not None else ciphertext
-
                 write_file(output_path, output_data)
                 print(f"Зашифровано: {args.input_file} -> {output_path}")
                 print(f"Режим: {mode.name.upper()}")
                 if iv is not None:
                     print(f"IV (hex): {iv.hex()}")
-
+        else:
+            if mode.is_aead:
+                # GCM: decrypt() берёт nonce из данных или из --iv
+                try:
+                    plaintext = mode.decrypt(input_data, key_bytes, iv_from_cli, aad)
+                except ValueError as e:
+                    print(f"[ERROR] {e}", file=sys.stderr)
+                    # НЕ пишем выходной файл — аутентификация не прошла
+                    sys.exit(1)
+                write_file(output_path, plaintext)
+                print(f"Расшифровано: {args.input_file} -> {output_path}")
+                print(f"Режим: {mode.name.upper()} (AEAD)")
             else:
                 if mode.needs_iv:
                     if iv_from_cli is not None:
@@ -240,18 +278,20 @@ def main() -> None:
                     iv = None
                     ciphertext = input_data
 
-                plaintext = mode.decrypt(ciphertext, key_bytes, iv)
+                plaintext = mode.decrypt(ciphertext, key_bytes, iv, aad)
                 write_file(output_path, plaintext)
                 print(f"Расшифровано: {args.input_file} -> {output_path}")
                 print(f"Режим: {mode.name.upper()}")
 
-        except ValueError as e:
-            print(f"Ошибка криптографии: {e}", file=sys.stderr)
-            sys.exit(1)
-        except Exception as e:
-            print(f"Неожиданная ошибка: {e}", file=sys.stderr)
-            sys.exit(1)
-
+    except AuthenticationError as e:
+        print(f"[ERROR] {e}", file=sys.stderr)
+        sys.exit(1)
+    except ValueError as e:
+        print(f"Ошибка криптографии: {e}", file=sys.stderr)
+        sys.exit(1)
+    except Exception as e:
+        print(f"Неожиданная ошибка: {e}", file=sys.stderr)
+        sys.exit(1)
 
 def main_dgst(args_list: list[str]) -> None:
     """Handle `cryptocore dgst ...` command."""

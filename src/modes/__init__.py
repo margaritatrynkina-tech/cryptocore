@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+from .gcm import GCMMode
 from .base import ModeBase
 from .ecb import ECBMode
 from .cbc import CBCMode
@@ -15,6 +15,7 @@ MODES: dict[str, type[ModeBase]] = {
     "cfb": CFBMode,
     "ofb": OFBMode,
     "ctr": CTRMode,
+    "gcm": GCMMode,
 }
 
 

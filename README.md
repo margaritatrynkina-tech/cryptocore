@@ -221,13 +221,78 @@ cryptocore dgst --algorithm sha256 --hmac --key ... --input message.txt --verify
 | `0b`×20 | `Hi There` | `b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7` |
 | `Jefe` | `what do ya want for nothing?` | `5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843` |
 
+### AEAD: AES-GCM
+
+GCM (Galois/Counter Mode) — режим аутентифицированного шифрования (AEAD), который одновременно обеспечивает **конфиденциальность** и **целостность**. В отличие от CTR+HMAC, GCM вычисляет тег аутентификации **в процессе** шифрования, что делает его быстрее.
+
+**Свойства GCM:**
+- **Конфиденциальность** — через CTR-шифрование.
+- **Целостность и аутентификация** — через GHASH и тег.
+- **AAD** (Associated Data) — дополнительные данные, которые **не шифруются**, но **аутентифицируются** (например, заголовки протокола).
+- **Nonce** — одноразовый номер (12 байт). **Никогда не должен повторяться** с одним ключом.
+
+**Формат выходного файла:**
+<Nonce 12 байт><Ciphertext><Tag 16 байт>
+
+**Пример шифрования с AAD:**
+    ```bash
+        cryptocore --algorithm aes --mode gcm --encrypt \
+            --key 00112233445566778899aabbccddeeff \
+            --input plaintext.txt --output ciphertext.bin \
+            --aad aabbccddeeff```
+**Пример расшифрования:**
+    ```bash
+        cryptocore --algorithm aes --mode gcm --decrypt \
+            --key 00112233445566778899aabbccddeeff \
+            --input ciphertext.bin --output decrypted.txt \
+            --aad aabbccddeeff
+        > [SUCCESS] Расшифровано: ciphertext.bin -> decrypted.txt```
+**Пример расшифрования с неверным AAD (атака подмены):**
+    ```bash
+    cryptocore --algorithm aes --mode gcm --decrypt \
+    --key 00112233445566778899aabbccddeeff \
+    --input ciphertext.bin --output decrypted.txt \
+    --aad wrongaad
+    > [ERROR] Authentication failed: AAD mismatch or ciphertext/tag tampered
+    > Exit code: 1```
+Катастрофический отказ: если тег не совпадает, инструмент не выводит никакого открытого текста
+и не создаёт выходной файл. Это критически важно для безопасности: расшифрованные данные могут 
+быть скомпрометированы.
+**Тест NIST GCM (test case 1):**
+    ```bash
+    # Key = all zeros, Nonce = all zeros, Plaintext = all zeros
+    # Ожидаемый тег: ab6e47d42cec13bdf53a67b21257bddf
+    echo -n "" > empty.txt
+    dd if=/dev/zero of=zeros.bin bs=1 count=16
+    cryptocore --algorithm aes --mode gcm --encrypt \
+        --key 00000000000000000000000000000000 \
+        --input zeros.bin --output nist_case1.bin
+    # Последние 16 байт должны быть: ab6e47d42cec13bdf53a67b21257bddf```
+**Сравнение с OpenSSL:**
+    ```bash
+    # Наш инструмент
+    cryptocore --algorithm aes --mode gcm --encrypt \
+        --key 00112233445566778899aabbccddeeff \
+        --input plaintext.txt --output ciphertext.bin --aad aabbccddeeff
+        # OpenSSL (для совместимости)
+    openssl enc -aes-128-gcm -K 00112233445566778899aabbccddeeff \
+        -iv <nonce> -in plaintext.txt -out openssl.bin```
+
+Что нужно реализовать в GCM:
+-Умножение в поле Галуа GF(2¹²⁸) по модулю x^128 + x^7 + x^2 + x + 1.
+-GHASH — хеш для аутентификации.
+-J0 — начальный счётчик (из nonce).
+-CTR-шифрование с инкрементом 32-битного счётчика.
+-Тег = GHASH ⊕ E(K, J0).
+
+
 ## Тестирование и верификация
 
 1. Запуск автоматических тестов
 Покрывает: PKCS#7, ECB, CBC, CFB, OFB, CTR, реестр режимов, файловый I/O, CSPRNG (включая 1000 уникальных ключей), SHA-256 (NIST-векторы, лавинный эффект), SHA3-256.
-```bash
-    python -m pytest tests/ -v
-   ```
+    ```bash
+        python -m pytest tests/ -v
+       ```
 
 2. Проверка полного цикла (Round-trip)
 Вы можете проверить, что файл после шифрования и последующего расшифрования полностью идентичен исходному:
