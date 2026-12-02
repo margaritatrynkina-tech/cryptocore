@@ -1,0 +1,17 @@
+			  RANDOM EXCURSIONS TEST
+		--------------------------------------------
+		COMPUTATIONAL INFORMATION:
+		--------------------------------------------
+		(a) Number Of Cycles (J) = 4533
+		(b) Sequence Length (n)  = 10000000
+		(c) Rejection Constraint = 500.000000
+		-------------------------------------------
+SUCCESS		x = -4 chi^2 =  0.411662 p_value = 0.995002
+SUCCESS		x = -3 chi^2 =  7.514808 p_value = 0.185081
+SUCCESS		x = -2 chi^2 =  5.142391 p_value = 0.398751
+SUCCESS		x = -1 chi^2 =  6.152879 p_value = 0.291626
+SUCCESS		x =  1 chi^2 =  9.666225 p_value = 0.085264
+FAILURE		x =  2 chi^2 = 16.157449 p_value = 0.006409
+FAILURE		x =  3 chi^2 = 21.579835 p_value = 0.000629
+SUCCESS		x =  4 chi^2 =  8.349791 p_value = 0.137983
+

@@ -15,7 +15,6 @@ class HMAC:
 
     def _process_key(self, key: bytes) -> bytes:
         if len(key) > self.block_size:
-            # Hash the key
             hasher = self.hash_cls()
             hasher.update(key)
             key = hasher.digest()
@@ -61,11 +60,25 @@ class HMACStream:
         self._inner.update(data)
 
     def digest(self) -> bytes:
-        inner_digest = self._inner.digest()
-        # We need a fresh outer state, so we re-create it from scratch.
-        # (In our implementation, outer is already initialized with opad).
-        self._outer.update(inner_digest)
-        return self._outer.digest()
+        """
+        Return the HMAC digest without mutating the stream state.
+
+        V5 bug fix: this method is idempotent — calling it multiple times
+        yields the same result, and it does not corrupt the internal state.
+        We achieve this by working on a *copy* of the inner hash state,
+        and by re-creating the outer context from scratch each time.
+        """
+        # Work on a copy of the inner hash so that the stream can continue
+        # to be updated after digest() is called.
+        inner_copy = self._inner._clone()
+        inner_digest = inner_copy.digest()
+
+        # Re-create the outer context from scratch (opad is already baked in
+        # via the base HMAC's _create_context).  We must NOT reuse
+        # self._outer because that would mutate it.
+        _, outer_fresh = self._hmac_base._create_context()
+        outer_fresh.update(inner_digest)
+        return outer_fresh.digest()
 
     def hexdigest(self) -> str:
         return self.digest().hex()

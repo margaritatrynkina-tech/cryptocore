@@ -16,6 +16,9 @@ test*.enc
 test*.dec
 our_*.bin
 openssl_*.bin
+*.hmac
+test*.txt
+data.txt
 
 # Coverage
 .coverage

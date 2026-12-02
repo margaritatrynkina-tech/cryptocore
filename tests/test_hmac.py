@@ -74,3 +74,35 @@ class TestHMACStream:
             streamer.update(data[i:i + 7])
 
         assert streamer.hexdigest() == expected
+
+class TestHMACStreamIdempotent:
+    """V5: HMACStream.digest() must be idempotent (no state mutation)."""
+
+    def test_digest_twice_same_result(self):
+        from src.mac.hmac import HMACStream
+        key = b"secret"
+        data = b"Hello, HMAC!"
+
+        stream = HMACStream(key)
+        stream.update(data)
+
+        d1 = stream.digest()
+        d2 = stream.digest()
+
+        assert d1 == d2, "digest() is not idempotent — state was mutated"
+        assert d1 == HMAC(key).compute(data)
+
+    def test_digest_then_update_then_digest(self):
+        """After digest(), we can continue updating and get a correct final digest."""
+        from src.mac.hmac import HMACStream
+        key = b"secret"
+        part1 = b"Hello, "
+        part2 = b"HMAC!"
+
+        stream = HMACStream(key)
+        stream.update(part1)
+        _ = stream.digest()          # snapshot
+        stream.update(part2)         # continue streaming
+        final = stream.digest()
+
+        assert final == HMAC(key).compute(part1 + part2)

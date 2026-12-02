@@ -12,7 +12,6 @@ class SHA3_256:
         self._hasher.update(data)
 
     def digest(self) -> bytes:
-        # We clone the hasher to avoid mutating it
         return self._hasher.copy().digest()
 
     def hexdigest(self) -> str:

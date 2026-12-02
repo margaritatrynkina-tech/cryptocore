@@ -1,0 +1,26 @@
+			RANDOM EXCURSIONS VARIANT TEST
+		--------------------------------------------
+		COMPUTATIONAL INFORMATION:
+		--------------------------------------------
+		(a) Number Of Cycles (J) = 4533
+		(b) Sequence Length (n)  = 10000000
+		--------------------------------------------
+SUCCESS		(x = -9) Total visits = 5034; p-value = 0.201899
+SUCCESS		(x = -8) Total visits = 4931; p-value = 0.280468
+SUCCESS		(x = -7) Total visits = 4801; p-value = 0.435010
+SUCCESS		(x = -6) Total visits = 4678; p-value = 0.646119
+SUCCESS		(x = -5) Total visits = 4590; p-value = 0.841835
+SUCCESS		(x = -4) Total visits = 4504; p-value = 0.908352
+SUCCESS		(x = -3) Total visits = 4537; p-value = 0.985011
+SUCCESS		(x = -2) Total visits = 4689; p-value = 0.344187
+SUCCESS		(x = -1) Total visits = 4694; p-value = 0.090856
+SUCCESS		(x =  1) Total visits = 4439; p-value = 0.323528
+SUCCESS		(x =  2) Total visits = 4568; p-value = 0.831930
+SUCCESS		(x =  3) Total visits = 4820; p-value = 0.177659
+SUCCESS		(x =  4) Total visits = 4875; p-value = 0.174593
+SUCCESS		(x =  5) Total visits = 4772; p-value = 0.402762
+SUCCESS		(x =  6) Total visits = 4708; p-value = 0.579471
+SUCCESS		(x =  7) Total visits = 4729; p-value = 0.568053
+SUCCESS		(x =  8) Total visits = 4747; p-value = 0.561705
+SUCCESS		(x =  9) Total visits = 4577; p-value = 0.910762
+

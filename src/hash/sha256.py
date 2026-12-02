@@ -59,7 +59,12 @@ class SHA256:
             maj = (a & b) ^ (a & c) ^ (b & c)
             temp2 = (S0 + maj) & 0xFFFFFFFF
 
-            h, g, f, e, d, c, b, a = g, f, e, (d + temp1) & 0xFFFFFFFF, c, b, a, (temp1 + temp2) & 0xFFFFFFFF
+            h, g, f, e, d, c, b, a = (
+                g, f, e,
+                (d + temp1) & 0xFFFFFFFF,
+                c, b, a,
+                (temp1 + temp2) & 0xFFFFFFFF,
+            )
 
         self._h[0] = (self._h[0] + a) & 0xFFFFFFFF
         self._h[1] = (self._h[1] + b) & 0xFFFFFFFF
@@ -70,20 +75,22 @@ class SHA256:
         self._h[6] = (self._h[6] + g) & 0xFFFFFFFF
         self._h[7] = (self._h[7] + h) & 0xFFFFFFFF
 
+    def _clone(self) -> "SHA256":
+        """Return a deep copy of the current hash state (for idempotent digest)."""
+        clone = SHA256()
+        clone._h = list(self._h)
+        clone._buffer = bytearray(self._buffer)
+        clone._length = self._length
+        return clone
+
     def digest(self) -> bytes:
         # Pad the message
         bit_length = self._length * 8
         padding = b"\x80" + b"\x00" * ((56 - (self._length + 1) % 64) % 64)
         padding += struct.pack(">Q", bit_length)
 
-        # We clone the current state to avoid mutating the original object
-        clone = SHA256()
-        clone._h = list(self._h)
-        clone._buffer = bytearray(self._buffer)
-        clone._length = self._length
+        clone = self._clone()
         clone.update(padding)
-
-        # After update, the buffer should be empty
         return struct.pack(">8I", *clone._h)
 
     def hexdigest(self) -> str:
