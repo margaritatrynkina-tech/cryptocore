@@ -319,10 +319,18 @@ GCM (Galois/Counter Mode) — режим аутентифицированног�
         master = bytes.fromhex("...")
         key_enc = derive_key(master, "encryption", 32)
         key_auth = derive_key(master, "authentication", 32)```
-## 7. Запуск тестов
+
+
+### Совместимость PBKDF2 с OpenSSL
+
+    ```bash
+    # Наш инструмент
+    cryptocore derive --password "test" --salt 1234567890abcdef --iterations 1000 --length 32
+    # → <hex>
     
-    ```powershell
-    python -m pytest tests/test_kdf.py -v```
+    # OpenSSL
+    openssl kdf -keylen 32 -kdfopt digest:SHA256 -kdfopt pass:test -kdfopt salt:1234567890abcdef -kdfopt iter:1000 PBKDF2
+    # → <hex>```
 
 ## Тестирование и верификация
 

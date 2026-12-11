@@ -383,6 +383,7 @@ def main_dgst(args_list: list[str]) -> None:
 def main_derive(args_list: list[str]) -> None:
     """Handle `cryptocore derive ...` command."""
     import argparse
+    import os
     from src.kdf import pbkdf2_hmac_sha256
     from src.csprng import generate_random_bytes
 
@@ -390,7 +391,9 @@ def main_derive(args_list: list[str]) -> None:
         prog="cryptocore derive",
         description="Получить ключ из пароля (PBKDF2-HMAC-SHA256)",
     )
-    parser.add_argument("--password", required=True, help="Пароль")
+    parser.add_argument("--password", default=None, help="Пароль (строка)")
+    parser.add_argument("--password-file", default=None, help="Файл с паролем")
+    parser.add_argument("--password-env", default=None, help="Имя переменной окружения с паролем")
     parser.add_argument("--salt", default=None, help="Salt (hex). Если не указан — генерируется.")
     parser.add_argument("--iterations", type=int, default=100000)
     parser.add_argument("--length", type=int, default=32)
@@ -399,6 +402,31 @@ def main_derive(args_list: list[str]) -> None:
 
     args = parser.parse_args(args_list)
 
+    # --- Пароль: --password, --password-file или --password-env ---
+    password: str | None = None
+    if args.password is not None:
+        password = args.password
+    elif args.password_file is not None:
+        try:
+            with open(args.password_file, "r", encoding="utf-8") as f:
+                password = f.read().rstrip("\n")
+        except OSError as e:
+            print(f"Ошибка чтения файла пароля: {e}", file=sys.stderr)
+            sys.exit(1)
+    elif args.password_env is not None:
+        password = os.environ.get(args.password_env)
+        if password is None:
+            print(f"Ошибка: переменная окружения {args.password_env} не задана", file=sys.stderr)
+            sys.exit(1)
+    else:
+        print("Ошибка: укажите --password, --password-file или --password-env", file=sys.stderr)
+        sys.exit(1)
+
+    if not password:
+        print("Ошибка: пароль не может быть пустым", file=sys.stderr)
+        sys.exit(1)
+
+    # --- Salt ---
     if args.salt is not None:
         try:
             salt = bytes.fromhex(args.salt)
@@ -408,17 +436,18 @@ def main_derive(args_list: list[str]) -> None:
     else:
         salt = generate_random_bytes(16)
 
+    # --- Пароль в bytearray + очистка (IO-4) ---
+    password_bytes = bytearray(password.encode("utf-8"))
     try:
-        key = pbkdf2_hmac_sha256(
-            args.password.encode("utf-8"),
-            salt,
-            args.iterations,
-            args.length,
-        )
+        key = pbkdf2_hmac_sha256(password_bytes, salt, args.iterations, args.length)
     except ValueError as e:
         print(f"Ошибка: {e}", file=sys.stderr)
         sys.exit(1)
+    finally:
+        for i in range(len(password_bytes)):
+            password_bytes[i] = 0
 
+    # --- Вывод ---
     if args.output:
         try:
             with open(args.output, "wb") as f:
@@ -430,6 +459,6 @@ def main_derive(args_list: list[str]) -> None:
             sys.exit(1)
     else:
         print(f"{key.hex()}  {salt.hex()}")
-        
+
 if __name__ == "__main__":
     main()

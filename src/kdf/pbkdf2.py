@@ -27,7 +27,8 @@ def pbkdf2_hmac_sha256(
         password = password.encode("utf-8")
     if isinstance(salt, str):
         salt = salt.encode("utf-8")
-
+    elif isinstance(password, bytearray):
+        password = bytes(password)
     if iterations < 1:
         raise ValueError("iterations must be >= 1")
     if dklen < 1:
