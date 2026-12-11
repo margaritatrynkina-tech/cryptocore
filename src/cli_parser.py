@@ -161,6 +161,9 @@ def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == "dgst":
         main_dgst(sys.argv[2:])
         return
+    if len(sys.argv) > 1 and sys.argv[1] == "derive":
+        main_derive(sys.argv[2:])
+        return
 
     parser = create_parser()
     args = parser.parse_args()
@@ -377,5 +380,56 @@ def main_dgst(args_list: list[str]) -> None:
     else:
         print(result, end="")
 
+def main_derive(args_list: list[str]) -> None:
+    """Handle `cryptocore derive ...` command."""
+    import argparse
+    from src.kdf import pbkdf2_hmac_sha256
+    from src.csprng import generate_random_bytes
+
+    parser = argparse.ArgumentParser(
+        prog="cryptocore derive",
+        description="Получить ключ из пароля (PBKDF2-HMAC-SHA256)",
+    )
+    parser.add_argument("--password", required=True, help="Пароль")
+    parser.add_argument("--salt", default=None, help="Salt (hex). Если не указан — генерируется.")
+    parser.add_argument("--iterations", type=int, default=100000)
+    parser.add_argument("--length", type=int, default=32)
+    parser.add_argument("--algorithm", default="pbkdf2", choices=["pbkdf2"])
+    parser.add_argument("--output", default=None)
+
+    args = parser.parse_args(args_list)
+
+    if args.salt is not None:
+        try:
+            salt = bytes.fromhex(args.salt)
+        except ValueError:
+            print("Ошибка: --salt должен быть hex-строкой", file=sys.stderr)
+            sys.exit(1)
+    else:
+        salt = generate_random_bytes(16)
+
+    try:
+        key = pbkdf2_hmac_sha256(
+            args.password.encode("utf-8"),
+            salt,
+            args.iterations,
+            args.length,
+        )
+    except ValueError as e:
+        print(f"Ошибка: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    if args.output:
+        try:
+            with open(args.output, "wb") as f:
+                f.write(key)
+            print(f"Записан ключ в {args.output} ({len(key)} байт)")
+            print(f"Salt (hex): {salt.hex()}")
+        except OSError as e:
+            print(f"Ошибка записи: {e}", file=sys.stderr)
+            sys.exit(1)
+    else:
+        print(f"{key.hex()}  {salt.hex()}")
+        
 if __name__ == "__main__":
     main()

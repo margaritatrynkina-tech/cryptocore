@@ -285,6 +285,44 @@ GCM (Galois/Counter Mode) — режим аутентифицированног�
 -CTR-шифрование с инкрементом 32-битного счётчика.
 -Тег = GHASH ⊕ E(K, J0).
 
+### KDF: Получение ключей из паролей (PBKDF2)
+
+Для получения криптографических ключей из паролей используется **PBKDF2-HMAC-SHA256** (RFC 2898). PBKDF2 применяет HMAC-функцию много раз (итераций), что делает перебор паролей дорогим.
+
+**Базовое использование:**
+    ```bash
+    cryptocore derive --password "MySecurePassword123!" --salt a1b2c3d4e5f601234567890123456789 --iterations 100000 --length 32
+    > 5f4dcc3b5aa765d61d8327deb882cf99...  a1b2c3d4e5f601234567890123456789```
+
+Без указания salt (генерируется автоматически):
+    ```bash
+    cryptocore derive --password "AnotherPassword" --iterations 500000 --length 16
+    > 8d969eef6ecad3c29a3a629280e686cf...  e3b0c44298fc1c149afbf4c8996fb924```
+Сохранение в файл:
+    ```bash
+    cryptocore derive --password "app_key" --iterations 10000 --length 32 --output app.key```
+ 
+Аргументы команды `cryptocore derive`:
+
+| Аргумент      | Описание                                                | По умолчанию          |
+|---------------|---------------------------------------------------------|-----------------------|
+| --password    | Пароль (строка)                                         | обязателен            |
+| --salt        | Salt в hex-формате                                      | генерируется (16 байт)|
+| --iterations  | Число итераций PBKDF2                                   | 100000                |
+| --length      | Длина получаемого ключа в байтах                        | 32                    |
+| --algorithm   | Алгоритм KDF (пока поддерживается только `pbkdf2`)      | pbkdf2                |
+| --output      | Записать ключ в файл (сырые бинарные байты)             | stdout                |
+
+Иерархия ключей:
+    ```bash
+        from src.kdf import derive_key
+        master = bytes.fromhex("...")
+        key_enc = derive_key(master, "encryption", 32)
+        key_auth = derive_key(master, "authentication", 32)```
+## 7. Запуск тестов
+    
+    ```powershell
+    python -m pytest tests/test_kdf.py -v```
 
 ## Тестирование и верификация
 
