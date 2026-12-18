@@ -6,6 +6,8 @@ from Crypto.Cipher import AES
 from src.mac.hmac import HMAC
 from src.hash.sha256 import SHA256
 
+ETM_NONCE_SIZE = 12
+ETM_TAG_SIZE = 32
 
 class EncryptThenMACError(ValueError):
     """Raised when Encrypt-then-MAC authentication fails."""
@@ -28,11 +30,11 @@ def encrypt_then_mac_encrypt(plaintext: bytes, master_key: bytes,
     """
     Encrypt-then-MAC: AES-CTR + HMAC-SHA256.
 
-    Output: nonce (8 bytes) || ciphertext || tag (32 bytes)
+    Output: nonce (12 bytes) || ciphertext || tag (32 bytes)
     """
     enc_key, mac_key = _derive_keys(master_key)
 
-    nonce = os.urandom(8)
+    nonce = os.urandom(ETM_NONCE_SIZE)
     cipher = AES.new(enc_key, AES.MODE_CTR, nonce=nonce)
     ciphertext = cipher.encrypt(plaintext)
 
@@ -50,12 +52,12 @@ def encrypt_then_mac_decrypt(data: bytes, master_key: bytes,
 
     Raises EncryptThenMACError if authentication fails.
     """
-    if len(data) < 8 + 32:
+    if len(data) < ETM_NONCE_SIZE + ETM_TAG_SIZE:
         raise ValueError("Data too short")
 
-    nonce = data[:8]
-    tag = data[-32:]
-    ciphertext = data[8:-32]
+    nonce = data[:ETM_NONCE_SIZE]
+    tag = data[-ETM_TAG_SIZE:]
+    ciphertext = data[ETM_NONCE_SIZE:-ETM_TAG_SIZE]
 
     enc_key, mac_key = _derive_keys(master_key)
 

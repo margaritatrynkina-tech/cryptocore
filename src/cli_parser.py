@@ -189,8 +189,7 @@ def main() -> None:
         key_bytes = parse_hex_key(args.key)
         validate_key_length(key_bytes)
 
-    mode = get_mode(args.mode)   # <-- ВОТ ЗДЕСЬ мы получили mode
-
+    mode = get_mode(args.mode)
     # --- AAD (только для AEAD) ---
     aad = b""
     if args.aad is not None:
@@ -290,7 +289,7 @@ def main() -> None:
         print(f"[ERROR] {e}", file=sys.stderr)
         sys.exit(1)
     except ValueError as e:
-        print(f"Ошибка криптографии: {e}", file=sys.stderr)
+        print("Ошибка криптографии: неверные данные или ключ", file=sys.stderr)
         sys.exit(1)
     except Exception as e:
         print(f"Неожиданная ошибка: {e}", file=sys.stderr)

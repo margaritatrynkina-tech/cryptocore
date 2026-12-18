@@ -17,22 +17,21 @@ def pkcs7_pad(data: bytes, block_size: int = BLOCK_SIZE) -> bytes:
 
 def pkcs7_unpad(data: bytes, block_size: int = BLOCK_SIZE) -> bytes:
     if len(data) == 0:
-        raise ValueError("Empty data")
+        raise ValueError("Invalid padding")
     if len(data) % block_size != 0:
-        raise ValueError("Data length must be a multiple of block size")
+        raise ValueError("Invalid padding")
 
     padding_len = data[-1]
     if padding_len == 0 or padding_len > block_size:
-        raise ValueError(f"Invalid padding length: {padding_len}")
+        raise ValueError("Invalid padding")
     if len(data) < padding_len:
-        raise ValueError("Data too short for declared padding")
+        raise ValueError("Invalid padding")
 
     for i in range(1, padding_len + 1):
         if data[-i] != padding_len:
-            raise ValueError("Invalid padding: bytes do not match")
+            raise ValueError("Invalid padding")
 
     return data[:-padding_len]
-
 
 class ModeBase(ABC):
     name: str = "base"
