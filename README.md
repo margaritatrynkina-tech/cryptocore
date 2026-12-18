@@ -70,6 +70,7 @@ IV генерируется автоматически и записываетс
 | `cfb` | Не нужен | Обязателен | Потоковый, 128-битный сегмент |
 | `ofb` | Не нужен | Обязателен | Потоковый, симметричен |
 | `ctr` | Не нужен | Обязателен | Потоковый, счётчик, симметричен |
+| `gcm` | Не нужен | 12 байт (nonce) | AEAD: конфиденциальность + целостность |
 ```
 - Автоматическая генерация ключа
 Если **при шифровании** не указан `--key`, инструмент **сгенерирует случайный 16-байтный ключ** через CSPRNG и выведет его в stdout:
@@ -105,22 +106,23 @@ cryptocore --algorithm aes --mode cbc --decrypt \
 | Аргумент | Описание |
 |---|---|
 | `--algorithm` | Алгоритм шифрования (поддерживается: `aes`) |
-| `--mode` | Режим работы: `ecb`, `cbc`, `cfb`, `ofb`, `ctr` |
+| `--mode` | Режим работы: `ecb`, `cbc`, `cfb`, `ofb`, `ctr`, `gcm` |
 | `--encrypt` | Режим шифрования (взаимоисключающий с `--decrypt`) |
 | `--decrypt` | Режим расшифрования (взаимоисключающий с `--encrypt`) |
 | `--key` | Ключ в hex-формате (32 hex-символа = 16 байт для AES-128) |
 | `--iv` | IV в hex-формате (32 hex-символа). **Только при расшифровании.** Если не задан — читается из первых 16 байт файла |
 | `--input` | Путь к входному файлу |
 | `--output` | Путь к выходному файлу (опционально) |
+| `--aad` | Associated Data для GCM (hex-строка). Необязательно |
 ```
  
 - Формат файла
 При шифровании выходной файл имеет формат:
-
 ```
 <16 байт IV><шифротекст>
 ```
-
+Для GCM (AEAD): 
+```<Nonce 12 байт><Ciphertext><Tag 16 байт>```
 - **IV** — первые 16 байт (открыто, не секрет)
 - **Шифротекст** — остальное
 
@@ -330,16 +332,19 @@ GCM (Galois/Counter Mode) — режим аутентифицированног�
     
     # OpenSSL
     openssl kdf -keylen 32 -kdfopt digest:SHA256 -kdfopt pass:test -kdfopt salt:1234567890abcdef -kdfopt iter:1000 PBKDF2
-    # → <hex>```
+    # →   <hex>```
 
 ## Тестирование и верификация
 
 1. Запуск автоматических тестов
-Покрывает: PKCS#7, ECB, CBC, CFB, OFB, CTR, реестр режимов, файловый I/O, CSPRNG (включая 1000 уникальных ключей), SHA-256 (NIST-векторы, лавинный эффект), SHA3-256.
-    ```bash
-        python -m pytest tests/ -v
-       ```
+Покрывает: PKCS#7, ECB, CBC, CFB, OFB, CTR, GCM (AEAD), реестр режимов, файловый I/O, CSPRNG (включая 1000 уникальных ключей), SHA-256 (NIST-векторы, лавинный эффект), SHA3-256, HMAC (RFC 4231), PBKDF2 (RFC 6070/7914), Encrypt-then-MAC, интеграционные CLI-тесты.
 
+Итог: 208 passed, 1 skipped, 1 xfailed.
+    ```bash
+        python -m pytest tests/ -v```
+
+> Подробные результаты верификации (NIST STS, производительность, OpenSSL interop) — в [`TESTING.md`](TESTING.md).
+> Документация API, руководство пользователя и руководство разработчика — в [`docs/`](docs/).
 2. Проверка полного цикла (Round-trip)
 Вы можете проверить, что файл после шифрования и последующего расшифрования полностью идентичен исходному:
     Чтобы убедиться в математической корректности нашей ручной реализации режима ECB и PKCS#7, мы сравниваем результат с утилитой openssl.
@@ -463,34 +468,70 @@ python tools/generate_nist_data.py 10
     cryptocore/
     ├── src/
     │   ├── __init__.py
-    │   ├── cli_parser.py            # CLI: парсинг аргументов + main
+    │   ├── cli_parser.py            # CLI: парсинг аргументов + main (encrypt/decrypt, dgst, derive)
     │   ├── file_io.py               # Чтение/запись файлов, дефолтные имена
     │   ├── csprng.py                # CSPRNG (os.urandom)
-    │   └── modes/
+    │   ├── modes/                   # Режимы шифрования
     │   │   ├── __init__.py          # Реестр режимов + get_mode()
     │   │   ├── base.py              # ModeBase, pkcs7_pad/unpad, BLOCK_SIZE, KEY_SIZE
     │   │   ├── ecb.py               # ECBMode (ручной, с padding)
     │   │   ├── cbc.py               # CBCMode (цепочка + padding)
     │   │   ├── cfb.py               # CFBMode (потоковый, 128-битный сегмент)
     │   │   ├── ofb.py               # OFBMode (потоковый, симметричен)
-    │   │   └── ctr.py               # CTRMode (потоковый, счётчик)
-    │   ├── hash/
+    │   │   ├── ctr.py               # CTRMode (потоковый, счётчик)
+    │   │   └── gcm.py               # GCMMode (AEAD: GF(2^128), GHASH, AAD, тег)
+    │   ├── hash/                    # Хеш-функции
     │   │   ├── __init__.py          # Реестр алгоритмов
     │   │   ├── sha256.py            # SHA-256 с нуля (FIPS 180-4)
     │   │   └── sha3_256.py          # SHA3-256 (через hashlib)
-    │   └── mac/
+    │   ├── mac/
+    │   │   ├── __init__.py
+    │   │   └── hmac.py              # HMAC-SHA256 (RFC 2104) + HMACStream
+    │   ├── kdf/                     # Key Derivation Functions
+    │   │   ├── __init__.py
+    │   │   ├── pbkdf2.py            # PBKDF2-HMAC-SHA256 (RFC 2898)
+    │   │   └── hkdf.py              # Иерархия ключей (derive_key)
+    │   └── aead/                    # Authenticated Encryption
     │       ├── __init__.py
-    │       └── hmac.py                # HMAC-SHA256 (RFC 2104)
+    │       └── encrypt_then_mac.py  # Encrypt-then-MAC (CTR + HMAC-SHA256)
     ├── tests/
     │   ├── __init__.py
-    │   ├── test_crypto.py           # 122 теста (все режимы + padding + I/O)
-    │   ├── test_csprng.py           # CSPRNG (Sprint 3)
-    │   ├── test_hmac.py             # RFC 4231 векторы + edge cases
-    │   └── test_hash.py             # Хеши (Sprint 4)
+    │   ├── run_tests.py             # Запускатель всех тестов
+    │   ├── unit/                    # Модульные тесты
+    │   │   ├── __init__.py
+    │   │   ├── test_crypto.py       # PKCS#7, ECB, CBC, CFB, OFB, CTR, I/O
+    │   │   ├── test_csprng.py       # CSPRNG
+    │   │   ├── test_hash.py         # SHA-256, SHA3-256
+    │   │   ├── test_hmac.py         # HMAC, HMACStream (RFC 4231)
+    │   │   ├── test_gcm.py          # GCM, NIST vectors, streaming AAD, interop
+    │   │   ├── test_encrypt_then_mac.py  # Encrypt-then-MAC
+    │   │   └── test_kdf.py          # PBKDF2, иерархия ключей, OpenSSL interop
+    │   ├── integration/             # Интеграционные (end-to-end CLI)
+    │   │   ├── __init__.py
+    │   │   └── test_cli.py          # CLI: encrypt/decrypt, dgst, derive, негативные
+    │   └── vectors/                 # Тестовые векторы (KAT)
+    │       ├── __init__.py
+    │       ├── test_nist_aes.py     # NIST SP 800-38A (ECB, CBC, CTR)
+    │       ├── test_nist_gcm.py     # NIST SP 800-38D (GCM)
+    │       ├── test_nist_sha.py     # FIPS 180-4, FIPS 202
+    │       ├── test_rfc_hmac.py     # RFC 4231
+    │       └── test_rfc_pbkdf2.py   # RFC 6070/7914
+    ├── docs/
+    │   ├── API.md                   # Документация публичного API
+    │   ├── USERGUIDE.md             # Руководство пользователя CLI
+    │   ├── DEVELOPMENT.md           # Руководство разработчика
+    │   └── examples/
+    │       ├── encrypt_decrypt.py   # Пример: шифрование/расшифрование GCM
+    │       └── derive_key.py        # Пример: PBKDF2 + иерархия ключей
     ├── tools/
-    │   └── render_readme.py         # Скрипт для локального preview README
+    │   └── generate_nist_data.py    # Генератор данных для NIST STS
     ├── pyproject.toml               # Метаданные + зависимости (runtime / dev)
+    ├── setup.py                     # Setup-скрипт (версия 1.0.0)
     ├── requirements.txt             # Runtime-зависимости (справочно)
-    ├── README.md                    # Документация
+    ├── README.md                    # Основная документация
+    ├── TESTING.md                   # Результаты верификации (NIST STS, perf, interop)
+    ├── CHANGELOG.md                 # История изменений (SemVer)
+    ├── CONTRIBUTING.md              # Правила для контрибьюторов
+    ├── SECURITY.md                  # Политика безопасности
     └── .gitignore
     ```

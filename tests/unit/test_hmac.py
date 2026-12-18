@@ -76,7 +76,6 @@ class TestHMACStream:
         assert streamer.hexdigest() == expected
 
 class TestHMACStreamIdempotent:
-    """V5: HMACStream.digest() must be idempotent (no state mutation)."""
 
     def test_digest_twice_same_result(self):
         from src.mac.hmac import HMACStream
@@ -93,7 +92,6 @@ class TestHMACStreamIdempotent:
         assert d1 == HMAC(key).compute(data)
 
     def test_digest_then_update_then_digest(self):
-        """After digest(), we can continue updating and get a correct final digest."""
         from src.mac.hmac import HMACStream
         key = b"secret"
         part1 = b"Hello, "

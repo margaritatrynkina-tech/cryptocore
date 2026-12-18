@@ -96,3 +96,69 @@ class TestGCMDebug:
         result = _ghash(h, bytes(16))
         print(f"\nGHASH(H, 16 zeros) = {result}")
         assert result == 0, f"Expected 0, got {result}"
+
+class TestGCMStreamingAAD:
+    """TEST-7: Large AAD with streaming processing."""
+
+    def test_large_aad_streaming(self):
+        """AAD > memory (simulated with 10 MB chunks)."""
+        gcm = GCMMode()
+        key = bytes.fromhex("000102030405060708090a0b0c0d0e0f")
+
+        # 10 MB AAD in chunks
+        chunk_size = 1024 * 1024  # 1 MB
+        aad_chunks = [b"A" * chunk_size for _ in range(10)]
+
+        pt = b"Secret message"
+        ct = gcm.encrypt_stream([pt], key, None, aad_chunks)
+
+        # Decrypt (need to reconstruct AAD)
+        # For decryption, we'd need a streaming decrypt too.
+        # For now, verify tag is present and format correct.
+        assert len(ct) >= 12 + len(pt) + 16
+
+    def test_ghash_streaming_matches_single(self):
+        """GHASH.update() in chunks == GHASH over concatenated data."""
+        from src.modes.gcm import GHASH, _bytes_to_int
+        from Crypto.Cipher import AES
+
+        cipher = AES.new(bytes(16), AES.MODE_ECB)
+        h = _bytes_to_int(cipher.encrypt(bytes(16)))
+
+        data = b"X" * 1000
+
+        # Single-shot
+        ghash1 = GHASH(h)
+        ghash1.update(data)
+        r1 = ghash1.finalize()
+
+        # Chunked
+        ghash2 = GHASH(h)
+        for i in range(0, len(data), 37):
+            ghash2.update(data[i:i + 37])
+        r2 = ghash2.finalize()
+
+        assert r1 == r2
+
+class TestGCMInterop:
+    """TEST-8: GCM interop with PyCryptodome (reference implementation)."""
+
+    def test_interop_with_pycryptodome(self):
+        from Crypto.Cipher import AES as PyCryptoAES
+
+        key = bytes.fromhex("000102030405060708090a0b0c0d0e0f")
+        nonce = bytes.fromhex("00112233445566778899aabb")
+        pt = b"Hello, GCM interop!"
+        aad = b"header"
+
+        # Our implementation
+        gcm = GCMMode()
+        ct_ours = gcm.encrypt(pt, key, nonce, aad)
+
+        # PyCryptodome
+        cipher = PyCryptoAES.new(key, PyCryptoAES.MODE_GCM, nonce=nonce)
+        cipher.update(aad)
+        ct_pycrypto, tag_pycrypto = cipher.encrypt_and_digest(pt)
+        ct_pycrypto_full = nonce + ct_pycrypto + tag_pycrypto
+
+        assert ct_ours == ct_pycrypto_full

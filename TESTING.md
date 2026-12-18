@@ -127,12 +127,19 @@ HMAC читает входной файл потоково (чанки по 8 К
    значение ~1600 сек — экстраполяция по скорости 620 iter/сек.
 
 ## Итоговый прогон тестов
-tests/test_crypto.py   —  129 passed
-tests/test_csprng.py   —   23 passed
-tests/test_gcm.py      —    9 passed
-tests/test_hash.py     —    8 passed
-tests/test_hmac.py     —   12 passed
-tests/test_kdf.py      —   21 passed (2 skipped при RUN_PERF не задан)
-─────────────────────────────────────────
-TOTAL: 200 passed, 1 skipped
+tests/unit/test_crypto.py       — 129 passed
+tests/unit/test_csprng.py       —  23 passed
+tests/unit/test_encrypt_then_mac.py — 5 passed
+tests/unit/test_gcm.py          —  12 passed
+tests/unit/test_hash.py         —   8 passed
+tests/unit/test_hmac.py         —  11 passed
+tests/unit/test_kdf.py          —   1 skipped (OpenSSL не установлен)
+tests/integration/test_cli.py   —  12 passed
+tests/vectors/test_nist_aes.py  —   2 passed, 1 xfailed (CTR)
+tests/vectors/test_nist_gcm.py  —   2 passed
+tests/vectors/test_nist_sha.py  —   5 passed
+tests/vectors/test_rfc_hmac.py  —   4 passed
+tests/vectors/test_rfc_pbkdf2.py —  4 passed
+─────────────────────────────────────────────
+TOTAL: 208 passed, 1 skipped, 1 xfailed
 

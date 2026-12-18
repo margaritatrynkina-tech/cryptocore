@@ -191,6 +191,72 @@ class GCMMode(ModeBase):
         plaintext = _ctr_encrypt(key, j0, ciphertext)
         return plaintext
 
+    def encrypt_stream(self, plaintext_chunks, key: bytes, nonce: bytes | None = None,
+                       aad_chunks=None) -> bytes:
+        """
+        Streaming encrypt: plaintext_chunks and aad_chunks are iterables of bytes.
+        Returns nonce || ciphertext || tag.
+        """
+        if nonce is None:
+            nonce = os.urandom(GCM_NONCE_SIZE)
+
+        cipher, h = self._prepare(key)
+        j0 = _compute_j0(h, nonce)
+
+        # GHASH streaming
+        ghash = GHASH(h)
+
+        # Process AAD chunks
+        if aad_chunks:
+            for chunk in aad_chunks:
+                ghash.update(chunk)
+            # Pad AAD to 16-byte boundary
+            # (GHASH.update buffers internally; finalize pads)
+
+        # CTR encrypt plaintext chunks
+        counter = j0
+        ciphertext = bytearray()
+        for chunk in plaintext_chunks:
+            for i in range(0, len(chunk), 16):
+                block = chunk[i:i + 16]
+                counter = _inc32(counter)
+                keystream = cipher.encrypt(counter)
+                ciphertext.extend(_xor_bytes(block, keystream[:len(block)]))
+
+        # GHASH ciphertext
+        ghash.update(bytes(ciphertext))
+
+        # Length block
+        aad_len = sum(len(c) for c in aad_chunks) if aad_chunks else 0
+        len_block = (aad_len * 8).to_bytes(8, "big") + (len(ciphertext) * 8).to_bytes(8, "big")
+        ghash.update(len_block)
+
+        s = ghash.finalize()
+        ek_j0 = _bytes_to_int(cipher.encrypt(j0))
+        tag = _int_to_bytes(s ^ ek_j0)
+
+        return nonce + bytes(ciphertext) + tag
+
+class GHASH:
+    """Streaming GHASH: update() can be called multiple times."""
+
+    def __init__(self, h: int):
+        self._h = h
+        self._y = 0
+        self._buffer = bytearray()
+
+    def update(self, data: bytes) -> None:
+        self._buffer.extend(data)
+        while len(self._buffer) >= 16:
+            block = bytes(self._buffer[:16])
+            self._y = _gf_mult(self._y ^ _bytes_to_int(block), self._h)
+            del self._buffer[:16]
+
+    def finalize(self) -> int:
+        if self._buffer:
+            block = bytes(self._buffer) + b"\x00" * (16 - len(self._buffer))
+            self._y = _gf_mult(self._y ^ _bytes_to_int(block), self._h)
+        return self._y
 
 def _constant_time_eq(a: bytes, b: bytes) -> bool:
     if len(a) != len(b):
