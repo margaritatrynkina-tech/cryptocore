@@ -20,6 +20,26 @@ openssl_*.bin
 test*.txt
 data.txt
 
+# Demo artifacts
+secret*.txt
+secret*.enc
+secret*.dec
+secret*.hmac
+secret_tampered.*
+secret_fail.txt
+plain.txt
+cipher.bin
+decrypted.txt
+enc_*.bin
+dec_*.txt
+auto_key.bin
+gcm_*.txt
+gcm_*.bin
+my.key
+derived.key
+hmac.txt
+my_hash.txt
+
 # Coverage
 .coverage
 htmlcov/
